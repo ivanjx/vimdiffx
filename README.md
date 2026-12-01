@@ -30,21 +30,25 @@ It runs on Windows, Linux and macOS.
 
 ## Installation
 
-Point your plugin manager at the folder (or at the repository URL once it's published).
-
 vim-plug:
 
 ```lua
-Plug('~/projects/vimdiffx')
+Plug('ivanjx/vimdiffx')
 ```
 
 lazy.nvim:
 
 ```lua
-{ dir = '~/projects/vimdiffx' }
+{ 'ivanjx/vimdiffx' }
 ```
 
-Native packages: put the folder in `~/.local/share/nvim/site/pack/plugins/start/` (on Windows, `~/AppData/Local/nvim-data/site/pack/plugins/start/`).
+Native packages:
+
+```sh
+git clone https://github.com/ivanjx/vimdiffx ~/.local/share/nvim/site/pack/plugins/start/vimdiffx
+```
+
+On Windows, clone into `~/AppData/Local/nvim-data/site/pack/plugins/start/vimdiffx` instead.
 
 It works without calling `setup()`. Run `:helptags ALL` once if your plugin manager doesn't build help tags.
 
