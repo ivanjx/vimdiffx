@@ -1,0 +1,327 @@
+*vimdiffx.txt*  A git client for Nvim, in pure Lua
+
+==============================================================================
+CONTENTS                                                   *vimdiffx-contents*
+
+  1. Introduction ............................ |vimdiffx-intro|
+  2. Commands ................................ |vimdiffx-commands|
+  3. Git tab ................................. |vimdiffx-git-tab|
+  4. Diff tab ................................ |vimdiffx-diff-tab|
+  5. Log tab ................................. |vimdiffx-log-tab|
+  6. Diff panes .............................. |vimdiffx-panes|
+  7. Merge conflicts ......................... |vimdiffx-merge|
+  8. Rebase todo ............................. |vimdiffx-rebase|
+  9. Signs and blame ......................... |vimdiffx-signs|
+  10. Configuration .......................... |vimdiffx-config|
+
+==============================================================================
+1. INTRODUCTION                                               *vimdiffx-intro*
+
+vimdiffx shows git in tabs: a sidebar list on the left and 1 to 4 diff panes
+on the right, side by side or stacked. It has no dependencies and needs
+Nvim 0.11 or newer.
+
+It works without any setup. `require('vimdiffx').setup({...})` changes the
+options (|vimdiffx-config|).
+
+Every list view shares these:
+  g?            show the keys of the view
+  .             actions menu (also: right click)
+  click         select a row; double click opens it
+  winbar        the [buttons] on top of the views are clickable
+
+When git needs an editor (commit message, rebase todo, reword), the file
+opens in this Nvim. Write and close it to accept, close it without writing
+to cancel.
+
+==============================================================================
+2. COMMANDS                                                *vimdiffx-commands*
+
+                                                                        *:Vdx*
+:Vdx [subcommand] [args]    Without a subcommand: `:Vdx status`.
+
+  status          Toggle the Git tab (changes, branches, stashes)
+  branches        Git tab, branches list
+  stash           Git tab, stash list
+  diff [args]     Diff tab: [rev | rev..rev | rev...rev] [--cached]
+                  [-- paths]
+  show {rev}      Changes of a commit (or stash) in a diff tab
+  log [args]      Commit graph (git log arguments allowed)
+  history [path]  History of a file (default: the current one) or folder
+  blame           Toggle the blame side panel of the current file
+  conflicts [f]   Resolve merge conflicts (a file, or the first one)
+  commit [args]   Commit (git commit arguments allowed, e.g. --amend)
+  push [args]     Push (git push arguments allowed)
+  pull [args]     Pull (git pull arguments allowed)
+  fetch [args]    Fetch (default: all remotes, prune)
+  checkout [rev]  Switch to a branch / commit (pick one when no argument)
+  branch {name} [start]  Create a branch and switch to it
+  merge [branch]  Merge a branch into the current one
+  rebase [-i] [upstream]  Rebase the current branch
+  cherrypick {commits}    Cherry-pick commits
+  revert {commits}        Revert commits
+  continue        Continue the merge / rebase / cherry-pick / revert
+  abort           Abort the merge / rebase / cherry-pick / revert
+  skip            Skip the current commit of a rebase / cherry-pick / revert
+  stage           Stage the current file (or the selected lines)
+  unstage         Unstage the current file (or the selected lines)
+  discard         Discard the changes of the current file (or the lines)
+  git {args}      Run any git command (git uses this Nvim as its editor)
+
+Lua entry points: >lua
+  require('vimdiffx.views.status').toggle()
+  require('vimdiffx.views.status').open(nil, 'changes', { path = file })
+  require('vimdiffx.views.log').history()        -- current file
+  require('vimdiffx.views.diff').open({ 'main..feature' })
+<
+==============================================================================
+3. GIT TAB                                                  *vimdiffx-git-tab*
+
+The sidebar has three views: Changes, Branches and Stashes. While a merge,
+rebase, cherry-pick or revert is in progress, a banner shows it with
+[Continue] [Abort] [Skip] buttons.
+
+Every view ~
+  q             close the Git tab
+  R             refresh
+  ]v  [v        next / previous view
+  L             log
+
+Changes ~
+  <CR>          show the diff / fold
+  l             show the diff and go there
+  o             open the file (previous tab)
+  <Tab> za      fold / unfold
+  s             stage (conflicts: mark resolved)
+  u             unstage
+  -             stage / unstage
+  X             discard changes
+  S  U          stage all / unstage all
+  cc            commit
+  cm            commit with a one-line message
+  ca            amend the last commit
+  ce            amend without editing the message
+  P  p  f       push / pull / fetch
+  I             add to .gitignore
+  y             copy path
+  gf            tree / flat list
+  gl            diff side by side / stacked
+  <C-n> <C-p>   next / previous file
+
+Branches ~
+  <CR>          checkout (remote branch: local tracking branch; tag:
+                detached)
+  n             new branch from the selected one
+  t             new tag on the selected branch
+  r             rename branch
+  D             delete branch / remote branch / tag / remote
+  m             merge into the current branch
+  e             rebase the current branch onto it
+  d             compare with the current branch (since they diverged)
+  l             log of the branch
+  P             push branch (sets the upstream on first push) / push tag
+  p             pull the current branch
+  f             fetch (remote row: that remote; else all)
+  U             set upstream
+  A             add remote
+  y             copy name
+  <Tab> za      fold / unfold
+
+Stashes ~
+  <CR>          open the stash as a commit / file: focus its diff
+  <Tab> za      show / hide the files
+  n             new stash
+  a             apply (keep the stash)
+  p             pop (apply and drop)
+  D             drop
+  b             new branch from the stash (applies and drops it)
+  y             copy stash ref / file path
+
+==============================================================================
+4. DIFF TAB                                                *vimdiffx-diff-tab*
+
+Opened by `:Vdx diff`, `:Vdx show` and from the log and branches views.
+
+  <CR>          show the diff
+  l             show the diff and go to it
+  o             open file
+  <Tab> za      fold / unfold folder
+  gs            swap sides
+  gl            side by side / stacked
+  gf            tree / flat list
+  y             copy path (hash on the commit line)
+  <C-n> <C-p>   next / previous file
+  R             refresh
+  q             close tab
+
+==============================================================================
+5. LOG TAB                                                  *vimdiffx-log-tab*
+
+A commit graph. `:Vdx history` shows the history of a file or folder,
+following renames.
+
+  <CR>          show the commit / the file changes
+  <Tab> za      expand / collapse changed files
+  o             open the file (previous tab) / the commit in a diff tab
+  dd            open the commit in a diff tab
+  dw            compare with the working tree
+  m             mark / unmark for comparison
+  dc            compare two commits (selection, or marked and current)
+  C             checkout (detached HEAD)
+  B  T          new branch / new tag here
+  cp            cherry-pick onto the current branch
+  cv            revert
+  cf            fix up the staged changes into this commit
+  cw            reword the commit message
+  ri            interactive rebase from here
+  X             reset the current branch to here
+  a             toggle all branches (--all)
+  F             edit the git log arguments
+  gl            toggle side by side / stacked diff
+  y             copy the commit hash
+  <C-n> <C-p>   next / previous file
+  R             reload
+  q             close the tab
+
+==============================================================================
+6. DIFF PANES                                                 *vimdiffx-panes*
+
+Diff panes show revision buffers named `vimdiffx://...`. The index buffer
+(`:0`) is editable: |:w| stages what it holds. HEAD and commit buffers are
+read-only.
+
+Where the panes show Index | Working tree (stage, discard) or HEAD | Index
+(unstage): changed files in the Git tab, and `:Vdx diff` without a revision
+or with `HEAD --cached`:
+  <leader>hs    stage hunk / selected lines
+  <leader>hu    unstage hunk / selected lines
+  <leader>hr    discard hunk / selected lines
+
+==============================================================================
+7. MERGE CONFLICTS                                            *vimdiffx-merge*
+
+Any buffer with conflict markers gets highlighted conflicts with clickable
+"Accept Current | Accept Incoming | Accept Both" actions, and these keys
+(as undoable edits):
+  co            keep our side (current change)
+  ct            keep their side (incoming change)
+  cb            keep both sides, ours first
+  cB            keep the common ancestor (diff3 / zdiff3 conflict style)
+  c0            drop both sides
+  ]x  [x        next / previous conflict
+
+Selecting a conflicted file in the Git tab opens the 3-way view:
+Ours | Result (the work tree file, editable) | Theirs, plus Base on demand.
+The Result winbar has [Take ours] [Take theirs] [Mark resolved]
+[Show base] buttons.
+
+  dp            put a change from Ours / Theirs / Base into Result
+  do            take a change into Result (from the Result pane)
+  <leader>1     get the change from Ours
+  <leader>3     get the change from Theirs
+  cO  cT        take the whole file from Ours / Theirs
+  cK  cD        keep / delete the file (modify/delete conflicts)
+  <leader>hs s  mark resolved (stage the Result)
+  gb            show / hide the Base pane
+
+==============================================================================
+8. REBASE TODO                                               *vimdiffx-rebase*
+
+An interactive rebase opens its todo list in this Nvim, with:
+  <M-p> <M-r> <M-e> <M-s> <M-f> <M-d>
+                pick / reword / edit / squash / fixup / drop
+  <Tab> <S-Tab> cycle the command forward / back
+  <M-j> <M-k>   move the commit down / up
+
+Write and close to start the rebase, close without writing to cancel.
+
+==============================================================================
+9. SIGNS AND BLAME                                            *vimdiffx-signs*
+
+Normal file buffers in a repository get gutter signs for their changes
+against the index, and these keys:
+  ]h  [h        next / previous hunk
+  <leader>hs    stage hunk / selected lines
+  <leader>hr    reset hunk / selected lines to the index
+  <leader>hu    undo the last stage from this buffer
+  <leader>hS    stage the file
+  <leader>hR    reset the file to the index
+  <leader>hp    preview hunk
+  <leader>hb    blame the current line
+  <leader>hB    toggle the blame panel
+  <leader>hd    show this file in the Git tab
+  <leader>hh    file history
+  ih            hunk text object
+
+                                                              *vimdiffx-blame*
+Blame panel (`:Vdx blame`, <leader>hB) keys:
+  <CR>          open the commit
+  b             blame the file before this commit
+  B             back to the newer blame
+  y             copy the commit hash
+  l             history of the file
+  q             close the blame panel
+
+==============================================================================
+10. CONFIGURATION                                            *vimdiffx-config*
+
+Defaults: >lua
+  require('vimdiffx').setup({
+    git_cmd = 'git',
+    glyphs = {
+      fold_open = '▾', fold_closed = '▸',
+      file = '', folder = '',
+      current = '●', commit = '●',
+    },
+    sidebar = { width = 40 },
+    diff = {
+      layout = 'vertical',      -- 'vertical' side by side, 'horizontal'
+      foldlevel = 99,           -- 99 whole files, 0 folds unchanged lines
+      algorithm = 'histogram',
+      tree = false,             -- diff tab file list as a folder tree
+    },
+    status = {
+      untracked = 'all',        -- 'all' | 'normal' | 'no'
+      tree = false,             -- Git tab file list as a folder tree
+    },
+    commit = { verbose = true },-- staged diff below the message
+    log = { max_count = 1000 },
+    signs = {
+      enabled = true,
+      text = {
+        add = '│', change = '│', delete = '_', topdelete = '‾',
+        changedelete = '~', untracked = '┆',
+      },
+      priority = 6,
+      debounce = 100,           -- ms after an edit
+      max_lines = 50000,        -- larger buffers get no signs
+      max_bytes = 2097152,
+    },
+    blame = {
+      author_width = 20,
+      debounce = 500,           -- ms before re-blaming after an edit
+    },
+    merge = {
+      markers = true,           -- conflict markers in any buffer
+      debounce = 200,
+    },
+    mouse = {
+      enabled = true,
+      -- the wheel focuses scroll-bound windows first, so both sides of a
+      -- diff scroll together
+      focus_on_scroll = true,
+    },
+    keymaps = {},
+  })
+<
+                                                            *vimdiffx-keymaps*
+`keymaps` remaps keys per view: action name -> key, list of keys, or false
+to disable. Views: `status`, `branches`, `stash`, `diff`, `log`, `blame`,
+`panes`, `merge`, `rebase`, `signs`. Action names are the keys of each
+module's `default_keymaps` table. >lua
+  keymaps = {
+    status = { stage = 'a', discard = false },
+    signs = { next_hunk = ']c', prev_hunk = '[c' },
+  }
+<
+ vim:tw=78:ts=8:ft=help:norl:
