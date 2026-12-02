@@ -164,6 +164,42 @@ function M.parse_status(out)
   return status
 end
 
+--- Closest existing folder of a file or folder path (nil when none exists)
+---@param path string
+---@return string?
+local function dir_of(path)
+  path = util.normalize(vim.fn.fnamemodify(path, ':p'))
+
+  -- A file, or a path that no longer exists (deleted file): look from the closest existing folder
+  while path and vim.fn.isdirectory(path) == 0 do
+    local parent = util.normalize(vim.fn.fnamemodify(path, ':h'))
+    path = parent ~= path and parent or nil
+  end
+
+  return path
+end
+
+--- Folder of the current buffer's file, else the cwd
+---@return string
+local function current_dir()
+  local name = vim.api.nvim_buf_get_name(0)
+
+  if name ~= '' and vim.bo.buftype == '' and not name:match('^%a[%w+.-]+://') then
+    return vim.fn.fnamemodify(name, ':p:h')
+  end
+
+  return vim.fn.getcwd()
+end
+
+--- Forget the folders found outside any repo: one may have been initialized since
+local function forget_missing()
+  for dir, root in pairs(root_of_dir) do
+    if root == false then
+      root_of_dir[dir] = nil
+    end
+  end
+end
+
 --- The repo containing a file or folder. Without `path`: the current buffer's repo, else the cwd's.
 ---@param path string?
 ---@return vimdiffx.Repo?
@@ -175,22 +211,10 @@ function M.find(path)
       return by_root[info.root]
     end
 
-    local name = vim.api.nvim_buf_get_name(0)
-
-    if name ~= '' and vim.bo.buftype == '' and not name:match('^%a[%w+.-]+://') then
-      path = vim.fn.fnamemodify(name, ':p:h')
-    else
-      path = vim.fn.getcwd()
-    end
+    path = current_dir()
   end
 
-  path = util.normalize(vim.fn.fnamemodify(path, ':p'))
-
-  -- A file, or a path that no longer exists (deleted file): look from the closest existing folder
-  while path and vim.fn.isdirectory(path) == 0 do
-    local parent = util.normalize(vim.fn.fnamemodify(path, ':h'))
-    path = parent ~= path and parent or nil
-  end
+  path = dir_of(path)
 
   if not path then
     return nil
@@ -218,17 +242,65 @@ function M.find(path)
   return root and by_root[root] or nil
 end
 
---- Like find, with an error message when there is no repo
+--- `git init` a folder; returns its repo
+---@param dir string
+---@return vimdiffx.Repo?
+function M.init(dir)
+  dir = util.normalize(vim.fn.fnamemodify(dir, ':p'))
+
+  if vim.fn.isdirectory(dir) == 0 and vim.fn.mkdir(dir, 'p') == 0 then
+    util.error('Cannot create ' .. dir)
+    return nil
+  end
+
+  local res = git.run({ 'init' }, { cwd = dir })
+
+  if not res.ok then
+    util.error(git.output(res))
+    return nil
+  end
+
+  forget_missing()
+  util.notify('Initialized a git repository in ' .. dir)
+
+  return M.find(dir)
+end
+
+--- Like find, offering to initialize a repo when there is none
 ---@param path string?
 ---@return vimdiffx.Repo?
 function M.get(path)
   local repo = M.find(path)
 
-  if not repo then
-    util.error('Not inside a git repository')
+  if repo then
+    return repo
   end
 
-  return repo
+  -- Cached misses may be stale: the folder could have been initialized outside of vimdiffx
+  forget_missing()
+  repo = M.find(path)
+
+  if repo then
+    return repo
+  end
+
+  local dir = dir_of(path or vim.fn.getcwd())
+
+  -- Without `path`, init the cwd unless the current file lives outside of it
+  if not path then
+    local cwd = util.normalize(vim.fn.getcwd())
+    local file_dir = util.normalize(current_dir())
+
+    if file_dir ~= cwd and not vim.startswith(file_dir, cwd .. '/') then
+      dir = file_dir
+    end
+  end
+
+  if dir and util.confirm('Not inside a git repository. Initialize one in ' .. dir .. '?') then
+    return M.init(dir)
+  end
+
+  return nil
 end
 
 ---@param root string
@@ -633,6 +705,8 @@ vim.api.nvim_create_autocmd('BufWritePost', {
 vim.api.nvim_create_autocmd({ 'FocusGained', 'ShellCmdPost', 'TermLeave', 'TermClose' }, {
   group = group,
   callback = function()
+    -- A shell command may have run `git init`
+    forget_missing()
     refresh_watched()
   end,
 })

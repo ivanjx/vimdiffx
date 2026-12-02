@@ -62,6 +62,20 @@ M.subcommands = {
     end,
   },
 
+  init = {
+    desc = 'Initialize a git repository [in a folder, default: the cwd] and open the Git tab',
+    complete = function(lead)
+      return vim.fn.getcompletion(lead, 'dir')
+    end,
+    run = function(args)
+      local r = require('vimdiffx.repo').init(args[1] or vim.fn.getcwd())
+
+      if r then
+        require('vimdiffx.views.status').open(r)
+      end
+    end,
+  },
+
   diff = {
     desc = 'Diff tab: [rev | rev..rev | rev...rev] [--cached] [-- paths]',
     complete = complete_refs,

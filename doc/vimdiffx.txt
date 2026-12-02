@@ -43,6 +43,9 @@ to cancel.
   status          Toggle the Git tab (changes, branches, stashes)
   branches        Git tab, branches list
   stash           Git tab, stash list
+  init [dir]      Initialize a git repository (default: the cwd) and open
+                  the Git tab. Commands run outside of a repository offer
+                  to initialize one.
   diff [args]     Diff tab: [rev | rev..rev | rev...rev] [--cached]
                   [-- paths]
   show {rev}      Changes of a commit (or stash) in a diff tab
