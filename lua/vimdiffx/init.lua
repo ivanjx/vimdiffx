@@ -11,6 +11,16 @@ function M.setup(opts)
 end
 
 function M._init()
+  -- Snapshot editor gutter defaults before VimEnter dashboards/explorers can clobber window 0
+  if vim.bo[0].buftype == '' then
+    M._default_gutter = {
+      number = vim.wo[0].number,
+      relativenumber = vim.wo[0].relativenumber,
+      signcolumn = vim.wo[0].signcolumn,
+      statuscolumn = vim.wo[0].statuscolumn,
+    }
+  end
+
   require('vimdiffx.hl').setup()
   require('vimdiffx.commands').setup()
   require('vimdiffx.ui.mouse').setup()

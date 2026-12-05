@@ -76,8 +76,8 @@ function M.open(entries, opts)
     zindex = 250,
   })
 
-  vim.wo[win].cursorline = true
-  vim.wo[win].winhighlight = 'CursorLine:PmenuSel,NormalFloat:Pmenu'
+  vim.wo[win][0].cursorline = true
+  vim.wo[win][0].winhighlight = 'CursorLine:PmenuSel,NormalFloat:Pmenu'
 
   local function selectable(i)
     return entries[i] and entries[i] ~= '-' and not entries[i].disabled

@@ -319,3 +319,101 @@ describe('diff commit', function()
     h.eq({ 'M README.md' }, rows(view))
   end)
 end)
+
+describe('diff line numbers', function()
+  local function reset_gutter()
+    vim.wo.number = false
+    vim.wo.relativenumber = false
+    vim.wo.signcolumn = 'auto'
+    vim.wo.statuscolumn = ''
+  end
+
+  it('keeps line numbers enabled when set globally or locally', function()
+    local t = branches()
+    local origin = vim.api.nvim_get_current_win()
+
+    -- Local-only number/relativenumber while global scope is false
+    vim.wo[origin].number = false
+    vim.wo[origin].relativenumber = false
+    vim.wo[origin][0].number = true
+    vim.wo[origin][0].relativenumber = true
+
+    local view = assert(diff.open({ 'main..feature' }, t.repo()))
+
+    h.eq(false, vim.wo[view.tab:sidebar()].number)
+    h.eq(false, vim.wo[view.tab:sidebar()].relativenumber)
+
+    for _, win in ipairs(view.tab.panes.wins) do
+      h.eq(true, vim.wo[win].number)
+      h.eq(true, vim.wo[win].relativenumber)
+    end
+
+    -- Survives clear -> show and recreating closed panes even if sidebar global scope was clobbered
+    vim.api.nvim_win_call(view.tab:sidebar(), function()
+      vim.wo.number = false
+      vim.wo.relativenumber = false
+    end)
+
+    view.tab.panes:clear()
+    h.eq(false, vim.wo[view.tab.panes.wins[1]].number)
+
+    for _, win in ipairs(view.tab.panes:valid_wins()) do
+      vim.api.nvim_win_close(win, true)
+    end
+
+    view:select(entry(view, 'a.txt'))
+
+    for _, win in ipairs(view.tab.panes.wins) do
+      h.eq(true, vim.wo[win].number)
+      h.eq(true, vim.wo[win].relativenumber)
+    end
+
+    view.tab:close()
+    reset_gutter()
+  end)
+
+  it('inherits line numbers from an editor window when opened from a non-file sidebar', function()
+    local t = branches()
+    local editor = vim.api.nvim_get_current_win()
+    vim.wo[editor].number = true
+    vim.wo[editor].relativenumber = true
+    vim.wo[editor].signcolumn = 'yes'
+
+    local sb_buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[sb_buf].buftype = 'nofile'
+    local sb_win = vim.api.nvim_open_win(sb_buf, true, { split = 'left', win = editor, width = 30 })
+    vim.wo[sb_win].number = false
+    vim.wo[sb_win].relativenumber = false
+    vim.wo[sb_win].signcolumn = 'no'
+
+    local view = assert(diff.open({ 'main..feature' }, t.repo()))
+
+    for _, win in ipairs(view.tab.panes.wins) do
+      h.eq(true, vim.wo[win].number)
+      h.eq(true, vim.wo[win].relativenumber)
+      h.eq('yes', vim.wo[win].signcolumn)
+    end
+
+    -- Sidebar in Tab 1 stayed untouched
+    h.eq(false, vim.wo[sb_win].number)
+    h.eq('no', vim.wo[sb_win].signcolumn)
+
+    view.tab:close()
+    vim.api.nvim_win_close(sb_win, true)
+    reset_gutter()
+  end)
+
+  it('keeps line numbers off when disabled in the editor', function()
+    local t = branches()
+    reset_gutter()
+
+    local view = assert(diff.open({ 'main..feature' }, t.repo()))
+
+    for _, win in ipairs(view.tab.panes.wins) do
+      h.eq(false, vim.wo[win].number)
+      h.eq(false, vim.wo[win].relativenumber)
+    end
+
+    view.tab:close()
+  end)
+end)

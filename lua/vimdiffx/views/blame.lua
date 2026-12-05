@@ -212,7 +212,7 @@ local function close(b)
     end
 
     for opt, value in pairs(b.saved) do
-      vim.wo[b.file_win][opt] = value
+      vim.wo[b.file_win][0][opt] = value
     end
   end
 
@@ -222,9 +222,9 @@ local function close(b)
     end
 
     -- The last window cannot close: it gets another buffer when the panel's is deleted
-    vim.wo[b.win].winfixbuf = false
-    vim.wo[b.win].scrollbind = false
-    vim.wo[b.win].cursorbind = false
+    vim.wo[b.win][0].winfixbuf = false
+    vim.wo[b.win][0].scrollbind = false
+    vim.wo[b.win][0].cursorbind = false
     pcall(vim.api.nvim_win_close, b.win, true)
   end
 
@@ -334,11 +334,11 @@ end
 local function show(b, rev, path, buf, lnum)
   b.rev, b.path, b.buf = rev, path, buf
 
-  vim.wo[b.file_win].winfixbuf = false
+  vim.wo[b.file_win][0].winfixbuf = false
   vim.api.nvim_win_set_buf(b.file_win, buf)
 
   for opt, value in pairs({ scrollbind = true, cursorbind = true, wrap = false, foldenable = false }) do
-    vim.wo[b.file_win][opt] = value
+    vim.wo[b.file_win][0][opt] = value
   end
 
   pcall(vim.api.nvim_win_set_cursor, b.file_win, { math.min(lnum, vim.api.nvim_buf_line_count(buf)), 0 })
@@ -481,11 +481,11 @@ local function open(file_win, src)
 
   b.win = vim.api.nvim_open_win(b.panel.buf, false, { split = 'left', win = file_win, width = 30 })
   b.panel:show(b.win)
-  vim.wo[b.win].scrollbind = true
-  vim.wo[b.win].cursorbind = true
+  vim.wo[b.win][0].scrollbind = true
+  vim.wo[b.win][0].cursorbind = true
 
   for opt, value in pairs({ scrollbind = true, cursorbind = true, wrap = false, foldenable = false }) do
-    vim.wo[file_win][opt] = value
+    vim.wo[file_win][0][opt] = value
   end
 
   -- Rows line up with the file while git runs

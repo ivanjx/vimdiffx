@@ -330,14 +330,14 @@ end
 --- Show the panel in a window
 ---@param win integer
 function Panel:show(win)
-  vim.wo[win].winfixbuf = false
+  vim.wo[win][0].winfixbuf = false
   vim.api.nvim_win_set_buf(win, self.buf)
 
   for opt, value in pairs(vim.tbl_extend('force', default_win_opts, self.opts.win_opts or {})) do
-    vim.wo[win][opt] = value
+    vim.wo[win][0][opt] = value
   end
 
-  vim.wo[win].winfixbuf = true
+  vim.wo[win][0].winfixbuf = true
 end
 
 --- A window of the current tabpage showing the panel

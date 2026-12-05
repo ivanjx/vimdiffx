@@ -25,15 +25,99 @@ Tab.__index = Tab
 ---@type vimdiffx.Tab[]
 local tabs = {}
 
+local gutter_opts = { 'number', 'relativenumber', 'signcolumn', 'statuscolumn' }
+
+---@param win integer
+---@return boolean
+local function is_editor_win(win)
+  if vim.api.nvim_win_get_config(win).relative ~= '' or vim.wo[win].winfixbuf then
+    return false
+  end
+
+  return vim.bo[vim.api.nvim_win_get_buf(win)].buftype == ''
+end
+
+---@param win integer
+---@return table<string, any>
+local function read_gutter(win)
+  local out = {}
+
+  for _, opt in ipairs(gutter_opts) do
+    out[opt] = vim.wo[win][opt]
+  end
+
+  return out
+end
+
+--- Gutter options for a new tab's diff panes, taken from a normal editing window so opening vimdiffx from a
+--- sidebar/dashboard or with local-only `number` does not drop line numbers
+---@return table<string, any>
+local function resolve_pane_opts()
+  local origin = vim.api.nvim_get_current_win()
+
+  if is_editor_win(origin) then
+    return read_gutter(origin)
+  end
+
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if is_editor_win(win) then
+      return read_gutter(win)
+    end
+  end
+
+  for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
+    if not vim.t[tab].vimdiffx then
+      for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+        if is_editor_win(win) then
+          return read_gutter(win)
+        end
+      end
+    end
+  end
+
+  for _, t in ipairs(tabs) do
+    if t:valid() and t._pane_opts then
+      return vim.deepcopy(t._pane_opts)
+    end
+  end
+
+  local out = {}
+
+  for _, opt in ipairs(gutter_opts) do
+    out[opt] = vim.api.nvim_get_option_value(opt, { scope = 'global' })
+  end
+
+  local fallback = require('vimdiffx')._default_gutter
+
+  if fallback and vim.bo[vim.api.nvim_win_get_buf(origin)].buftype ~= '' and not out.number and not out.relativenumber then
+    return vim.deepcopy(fallback)
+  end
+
+  return out
+end
+
+---@param win integer
+---@param pane_opts table<string, any>
+local function apply_pane_opts(win, pane_opts)
+  vim.api.nvim_win_call(win, function()
+    for _, opt in ipairs(gutter_opts) do
+      vim.wo[win][opt] = pane_opts[opt]
+    end
+  end)
+end
+
 --- Open a new tab with a sidebar and an empty diff region; focus goes to the sidebar
 ---@param opts vimdiffx.TabOpts
 ---@return vimdiffx.Tab
 function M.open(opts)
+  local pane_opts = resolve_pane_opts()
+
   vim.cmd('tabnew')
 
   local scratch = vim.api.nvim_get_current_buf()
   local tabpage = vim.api.nvim_get_current_tabpage()
   local main = vim.api.nvim_get_current_win()
+  apply_pane_opts(main, pane_opts)
 
   local self = setmetatable({
     tabpage = tabpage,
@@ -41,6 +125,7 @@ function M.open(opts)
     panel = opts.panel,
     width = opts.width or config.options.sidebar.width,
     opts = opts,
+    _pane_opts = pane_opts,
   }, Tab)
 
   self.panes = Panes.new({
@@ -50,7 +135,10 @@ function M.open(opts)
     placeholder = opts.placeholder,
     create = function()
       local anchor = self:sidebar()
-      return vim.api.nvim_open_win(self.panes.placeholder, false, { split = 'right', win = anchor })
+      local win = vim.api.nvim_open_win(self.panes.placeholder, false, { split = 'right', win = anchor })
+      apply_pane_opts(win, self._pane_opts)
+
+      return win
     end,
   })
 
@@ -135,7 +223,9 @@ function Tab:close()
   end
 
   if #vim.api.nvim_list_tabpages() == 1 then
+    local pane_opts = resolve_pane_opts()
     vim.cmd('tabnew')
+    apply_pane_opts(vim.api.nvim_get_current_win(), pane_opts)
   end
 
   vim.cmd(vim.api.nvim_tabpage_get_number(self.tabpage) .. 'tabclose!')

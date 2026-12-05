@@ -156,6 +156,97 @@ local function diffoff(win)
   end
 end
 
+-- LSP extras hidden in the buffers the panes show in diff mode: diff mode does not count the virtual lines of code
+-- lenses, so the sides drift apart while scrolling; inlay hints shift text between the sides
+local extras = { 'codelens', 'inlay_hint' }
+
+--- Buffers whose extras are hidden: the panes showing them, and which extras were enabled before
+---@type table<integer, {owners: table<vimdiffx.Panes, true>, enabled: table<string, boolean>, pending: boolean?}>
+local hidden = {}
+
+---@param buf integer
+---@return boolean
+local function extras_enabled(buf)
+  for _, name in ipairs(extras) do
+    if vim.lsp[name].is_enabled({ bufnr = buf }) then
+      return true
+    end
+  end
+
+  return false
+end
+
+---@param buf integer
+local function disable_extras(buf)
+  for _, name in ipairs(extras) do
+    if vim.lsp[name].is_enabled({ bufnr = buf }) then
+      vim.lsp[name].enable(false, { bufnr = buf })
+    end
+  end
+end
+
+-- Language servers and plugins enable the extras again (on attach, BufEnter, ...): hide them before they show up
+vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace('vimdiffx.panes'), {
+  on_win = function(_, _, buf)
+    local h = hidden[buf]
+
+    if h and not h.pending and extras_enabled(buf) then
+      h.pending = true
+
+      vim.schedule(function()
+        h.pending = nil
+
+        if hidden[buf] == h and vim.api.nvim_buf_is_valid(buf) then
+          disable_extras(buf)
+        end
+      end)
+    end
+
+    return false
+  end,
+})
+
+--- Hide the extras of the buffers the panes now show in diff mode, and give back those of the buffers they no longer show
+---@param bufs integer[]
+function Panes:_hide_extras(bufs)
+  local shown = {}
+
+  for _, buf in ipairs(bufs) do
+    shown[buf] = true
+
+    if not hidden[buf] then
+      local enabled = {}
+
+      for _, name in ipairs(extras) do
+        enabled[name] = vim.lsp[name].is_enabled({ bufnr = buf })
+      end
+
+      hidden[buf] = { owners = {}, enabled = enabled }
+      disable_extras(buf)
+    end
+
+    hidden[buf].owners[self] = true
+  end
+
+  for buf, h in pairs(hidden) do
+    if h.owners[self] and not shown[buf] then
+      h.owners[self] = nil
+
+      if next(h.owners) == nil then
+        hidden[buf] = nil
+
+        if vim.api.nvim_buf_is_valid(buf) then
+          for name, enabled in pairs(h.enabled) do
+            if enabled then
+              vim.lsp[name].enable(true, { bufnr = buf })
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
 --- Make the region exactly `n` windows in the given layout
 ---@param n integer
 ---@param layout 'vertical'|'horizontal'
@@ -250,10 +341,8 @@ function Panes:show(spec)
 
   for i, win in ipairs(wins) do
     local side = spec.sides[i]
-    vim.wo[win].winfixbuf = false
+    vim.wo[win][0].winfixbuf = false
     vim.api.nvim_win_set_buf(win, bufs[i])
-    vim.wo[win].number = vim.api.nvim_get_option_value('number', { scope = 'global' })
-    vim.wo[win].relativenumber = vim.api.nvim_get_option_value('relativenumber', { scope = 'global' })
 
     local label = (side.label or Panes.label(side.rev)):gsub('%%', '%%%%')
     local path = (side.path or spec.path or ''):gsub('%%', '%%%%')
@@ -266,9 +355,11 @@ function Panes:show(spec)
         vim.cmd('diffthis')
       end)
 
-      vim.wo[win].foldlevel = config.options.diff.foldlevel
+      vim.wo[win][0].foldlevel = config.options.diff.foldlevel
     end
   end
+
+  self:_hide_extras(diff and bufs or {})
 
   self.spec = spec
   self.bufs = bufs
@@ -318,11 +409,12 @@ function Panes:clear(lines)
   end
 
   local wins = self:_ensure(1, self._current_layout or self.layout)
-  vim.wo[wins[1]].winfixbuf = false
+  vim.wo[wins[1]][0].winfixbuf = false
   vim.api.nvim_win_set_buf(wins[1], self.placeholder)
   vim.wo[wins[1]].winbar = ''
-  vim.wo[wins[1]].number = false
-  vim.wo[wins[1]].relativenumber = false
+  vim.wo[wins[1]][0].number = false
+  vim.wo[wins[1]][0].relativenumber = false
+  self:_hide_extras({})
 
   self.spec = nil
   self.bufs = {}
@@ -409,6 +501,7 @@ end
 
 function Panes:destroy()
   self:_detach()
+  self:_hide_extras({})
   pcall(vim.api.nvim_del_augroup_by_id, self._group)
 
   if vim.api.nvim_buf_is_valid(self.placeholder) then

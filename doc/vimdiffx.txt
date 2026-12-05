@@ -193,6 +193,10 @@ Diff panes show revision buffers named `vimdiffx://...`. The index buffer
 (`:0`) is editable: |:w| stages what it holds. HEAD and commit buffers are
 read-only.
 
+While a buffer is shown in diff mode, its LSP code lenses and inlay hints are
+hidden (code lens lines would push the sides out of line) and come back when
+the panes stop showing it.
+
 Where the panes show Index | Working tree (stage, discard) or HEAD | Index
 (unstage): changed files in the Git tab, and `:Vdx diff` without a revision
 or with `HEAD --cached`:
